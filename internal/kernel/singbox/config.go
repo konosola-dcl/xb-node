@@ -93,7 +93,41 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 	}
 
 	mergeCustomSingbox(cfg, kcfg)
+	if kcfg.IPv4OnlyEnabled() {
+		applyIPv4Only(cfg)
+	}
 	return cfg
+}
+
+// applyIPv4Only keeps outbound traffic on IPv4 (kernel.ipv4_only). dns.strategy
+// is the default for every lookup without its own strategy, including the one
+// the direct outbound makes for a domain target, so domains resolve to A
+// records only. IPv6 destinations are blocked by a rule appended last, so
+// routes that send them to another outbound (WARP, for example) still win.
+// It runs after mergeCustomSingbox, so a custom dns section gets the strategy
+// too.
+func applyIPv4Only(cfg M) {
+	dns, ok := cfg["dns"].(M)
+	if !ok {
+		dns = M{}
+		cfg["dns"] = dns
+	}
+	dns["strategy"] = "ipv4_only"
+
+	route, ok := cfg["route"].(M)
+	if !ok {
+		route = M{}
+		cfg["route"] = route
+	}
+	block := M{"ip_cidr": []string{"::/0"}, "outbound": "block"}
+	switch rules := route["rules"].(type) {
+	case []M:
+		route["rules"] = append(rules, block)
+	case []any:
+		route["rules"] = append(rules, block)
+	default:
+		route["rules"] = []M{block}
+	}
 }
 
 // defaultDNSServer is the resolver sing-box uses for every lookup unless

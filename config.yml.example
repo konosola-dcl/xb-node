@@ -34,3 +34,12 @@
 # its own `ws: { disable: false }` (or true) to override it.
 # ws:
 #   disable: true
+
+# ── IPv4-only outbound ──
+# kernel.ipv4_only keeps the node's outbound traffic (its connections to the
+# sites users visit) off IPv6: domains resolve to IPv4 only, and IPv6
+# destinations that no route sends to another outbound (WARP, for example)
+# are rejected, so clients fall back to IPv4. Listeners are unaffected.
+# Off by default; an instance can override the top-level value.
+# kernel:
+#   ipv4_only: true

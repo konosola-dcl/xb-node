@@ -523,6 +523,73 @@ instances:
 	}
 }
 
+func TestLoad_KernelIPv4Only(t *testing.T) {
+	path := writeTemp(t, `
+panel:
+  url: "https://panel.example.com"
+  token: "secret-token"
+  node_id: 5
+kernel:
+  ipv4_only: true
+`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Kernel.IPv4OnlyEnabled() {
+		t.Error("kernel.ipv4_only: true was not applied")
+	}
+}
+
+func TestLoadRoot_KernelIPv4OnlyInheritance(t *testing.T) {
+	path := writeTemp(t, `
+kernel:
+  ipv4_only: true
+instances:
+  - panel:
+      url: "https://panel.example.com"
+      token: "tok-a"
+      node_id: 1
+  - panel:
+      url: "https://panel.example.com"
+      token: "tok-b"
+      node_id: 2
+    kernel:
+      ipv4_only: false
+`)
+	root, err := LoadRoot(path)
+	if err != nil {
+		t.Fatalf("LoadRoot: %v", err)
+	}
+	if len(root.Instances) != 2 {
+		t.Fatalf("instances: got %d, want 2", len(root.Instances))
+	}
+	if !root.Instances[0].Kernel.IPv4OnlyEnabled() {
+		t.Error("inst0 should inherit top-level kernel.ipv4_only: true")
+	}
+	if root.Instances[1].Kernel.IPv4OnlyEnabled() {
+		t.Error("inst1 kernel.ipv4_only: false should override the top-level value")
+	}
+}
+
+func TestKernelConfigIPv4OnlyEnabled(t *testing.T) {
+	yes, no := true, false
+	cases := []struct {
+		name string
+		in   *bool
+		want bool
+	}{
+		{"unset", nil, false},
+		{"false", &no, false},
+		{"true", &yes, true},
+	}
+	for _, tc := range cases {
+		if got := (KernelConfig{IPv4Only: tc.in}).IPv4OnlyEnabled(); got != tc.want {
+			t.Errorf("%s: IPv4OnlyEnabled() = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestWSConfigDisabled(t *testing.T) {
 	yes, no := true, false
 	cases := []struct {

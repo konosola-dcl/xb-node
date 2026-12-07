@@ -95,6 +95,7 @@ type fileKernelConfig struct {
 	Type         string           `yaml:"type"`
 	ConfigDir    string           `yaml:"config_dir"`
 	LogLevel     string           `yaml:"log_level,omitempty"`
+	IPv4Only     *bool            `yaml:"ipv4_only,omitempty"`
 	GeoDataDir   string           `yaml:"geo_data_dir,omitempty"`
 	CustomConfig string           `yaml:"custom_config,omitempty"`
 	CustomRoute  []map[string]any `yaml:"custom_route,omitempty"`
@@ -849,8 +850,8 @@ func writeRootConfig(path string, root *config.RootConfig) error {
 	if p.Log.Level != "" || p.Log.Output != "" {
 		out.Log = &fileLogConfig{Level: p.Log.Level, Output: p.Log.Output}
 	}
-	if p.Kernel.Type != "" || p.Kernel.LogLevel != "" {
-		out.Kernel = &fileKernelConfig{Type: p.Kernel.Type, LogLevel: p.Kernel.LogLevel}
+	if p.Kernel.Type != "" || p.Kernel.LogLevel != "" || p.Kernel.IPv4Only != nil {
+		out.Kernel = &fileKernelConfig{Type: p.Kernel.Type, LogLevel: p.Kernel.LogLevel, IPv4Only: p.Kernel.IPv4Only}
 	}
 	if p.Node.PushInterval != 0 || p.Node.PullInterval != 0 || p.Node.TrackInterval != 0 || p.Node.DeviceReportInterval != 0 {
 		out.Node = &fileNodeConfig{
@@ -883,6 +884,7 @@ func writeRootConfig(path string, root *config.RootConfig) error {
 				Type:         inst.Kernel.Type,
 				ConfigDir:    inst.Kernel.ConfigDir,
 				LogLevel:     inst.Kernel.LogLevel,
+				IPv4Only:     inst.Kernel.IPv4Only,
 				GeoDataDir:   inst.Kernel.GeoDataDir,
 				CustomConfig: inst.Kernel.CustomConfig,
 				CustomRoute:  inst.Kernel.CustomRoute,

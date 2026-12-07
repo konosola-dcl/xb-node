@@ -37,7 +37,15 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 
 	// Add default outbounds only if not already defined (Issue #1: Panel priority)
 	if !tags["direct"] {
-		outbounds = append([]M{{"protocol": "freedom", "tag": "direct"}}, outbounds...)
+		direct := M{"protocol": "freedom", "tag": "direct"}
+		if kcfg.IPv4OnlyEnabled() {
+			// The dialer resolves domain targets with sockopt.domainStrategy
+			// (freedom's own domainStrategy setting is no longer read).
+			// ForceIPv4 fails instead of falling back to the system resolver,
+			// which could pick an IPv6 address.
+			direct["streamSettings"] = M{"sockopt": M{"domainStrategy": "ForceIPv4"}}
+		}
+		outbounds = append([]M{direct}, outbounds...)
 	}
 	if !tags["block"] {
 		// block is often added after direct but before others for safety
@@ -81,7 +89,31 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 	cfg["routing"] = buildRouting(nc.Routes, nc.CustomRouteRules, mergeRouteList(nc.CustomRoutes, kcfg.CustomRoute))
 
 	mergeCustomXray(cfg, kcfg)
+	if kcfg.IPv4OnlyEnabled() {
+		blockIPv6Destinations(cfg)
+	}
 	return cfg
+}
+
+// blockIPv6Destinations rejects IPv6 destinations for kernel.ipv4_only. The
+// rule goes last, so routes that send IPv6 to another outbound (WARP, for
+// example) still win; domain targets are kept on IPv4 by the direct
+// outbound's ForceIPv4 instead.
+func blockIPv6Destinations(cfg M) {
+	routing, ok := cfg["routing"].(M)
+	if !ok {
+		routing = M{}
+		cfg["routing"] = routing
+	}
+	block := M{"type": "field", "ip": []string{"::/0"}, "outboundTag": "block"}
+	switch rules := routing["rules"].(type) {
+	case []M:
+		routing["rules"] = append(rules, block)
+	case []any:
+		routing["rules"] = append(rules, block)
+	default:
+		routing["rules"] = []M{block}
+	}
 }
 
 // outboundConfigToXray converts a structured OutboundConfig (from the panel)
