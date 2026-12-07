@@ -47,7 +47,7 @@
 | `tag` | ✅ | Outbound tag, referenced in routes |
 | `protocol` | ✅ | Protocol type |
 | `settings` | ✅ | Protocol-specific configuration |
-| `proxy_tag` | ❌ | Chain to another outbound (references its tag) |
+| `proxy_tag` | ❌ | Chain to another outbound (references its tag). Written as `detour` on sing-box and `streamSettings.sockopt.dialerProxy` on Xray |
 
 ## WireGuard on sing-box
 

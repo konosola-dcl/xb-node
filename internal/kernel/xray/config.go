@@ -86,7 +86,9 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 
 // outboundConfigToXray converts a structured OutboundConfig (from the panel)
 // into an Xray outbound object. Xray uses a nested layout where protocol-
-// specific fields go inside a "settings" key, and chain proxying uses "proxySettings".
+// specific fields go inside a "settings" key. Chain proxying uses
+// streamSettings.sockopt.dialerProxy: the bundled Xray removed the outbound
+// "proxySettings" field and refuses a config that still has it.
 func outboundConfigToXray(oc model.OutboundConfig) M {
 	m := M{
 		"protocol": oc.Protocol,
@@ -96,7 +98,7 @@ func outboundConfigToXray(oc model.OutboundConfig) M {
 		m["settings"] = oc.Settings
 	}
 	if oc.ProxyTag != "" {
-		m["proxySettings"] = M{"tag": oc.ProxyTag}
+		m["streamSettings"] = M{"sockopt": M{"dialerProxy": oc.ProxyTag}}
 	}
 	return m
 }
