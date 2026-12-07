@@ -432,6 +432,7 @@ func buildHysteria(base M, nc *model.NodeSpec, users []model.UserSpec, tc kernel
 		},
 	}
 
+	finalMask := M{}
 	if nc.UpMbps > 0 || nc.DownMbps > 0 {
 		quicParams := M{}
 		if nc.UpMbps > 0 {
@@ -440,9 +441,24 @@ func buildHysteria(base M, nc *model.NodeSpec, users []model.UserSpec, tc kernel
 		if nc.DownMbps > 0 {
 			quicParams["brutalDown"] = fmt.Sprintf("%d mbps", nc.DownMbps)
 		}
-		ss["finalMask"] = M{
-			"quicParams": quicParams,
-		}
+		finalMask["quicParams"] = quicParams
+	}
+
+	// Hysteria 2 obfuscation is a UDP finalmask in Xray. Without it, clients
+	// that the panel tells to use salamander cannot complete a handshake.
+	switch nc.Obfs {
+	case "":
+	case "salamander":
+		finalMask["udp"] = []M{{
+			"type":     "salamander",
+			"settings": M{"password": nc.ObfsPassword},
+		}}
+	default:
+		nlog.Core().Warn("xray: unsupported hysteria obfs, clients using it cannot connect", "obfs", nc.Obfs)
+	}
+
+	if len(finalMask) > 0 {
+		ss["finalMask"] = finalMask
 	}
 
 	if tc.HasCert() {

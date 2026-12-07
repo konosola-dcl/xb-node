@@ -20,6 +20,7 @@ import (
 	featurebandwidth "github.com/xtls/xray-core/features/bandwidth"
 	"github.com/xtls/xray-core/infra/conf/serial"
 	xrayProxy "github.com/xtls/xray-core/proxy"
+	hyaccount "github.com/xtls/xray-core/proxy/hysteria/account"
 	"github.com/xtls/xray-core/proxy/shadowsocks"
 	ss2022 "github.com/xtls/xray-core/proxy/shadowsocks_2022"
 	"github.com/xtls/xray-core/proxy/trojan"
@@ -278,7 +279,8 @@ func (x *Xray) ClearGlobalDevices() {}
 // ─── User management (non-disruptive where possible) ────────────────────────
 
 // AddUsers adds new users to the running kernel via xray's UserManager API.
-// For protocols that support UserManager (vmess, vless, trojan, shadowsocks),
+// For protocols that support UserManager (vmess, vless, trojan, shadowsocks,
+// hysteria),
 // this is truly hitless — no restart, no connection disruption.
 // For unsupported protocols (socks, http), falls back to full restart.
 //
@@ -610,6 +612,14 @@ func toMemoryUser(proto string, nc *model.NodeSpec, u model.UserSpec) (*protocol
 			}
 			mu.Account = cipherObj
 		}
+
+	case "hysteria":
+		// Same auth string buildHysteria writes into settings.clients.
+		acc, err := (&hyaccount.Account{Auth: u.UUID}).AsAccount()
+		if err != nil {
+			return nil, fmt.Errorf("build hysteria account: %w", err)
+		}
+		mu.Account = acc
 
 	default:
 		return nil, fmt.Errorf("protocol %q does not support MemoryUser", proto)

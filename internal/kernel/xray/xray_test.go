@@ -9,11 +9,13 @@ import (
 	"testing"
 
 	"github.com/cedar2025/xboard-node/internal/config"
+	"github.com/cedar2025/xboard-node/internal/kernel"
 	"github.com/cedar2025/xboard-node/internal/model"
 	appstats "github.com/xtls/xray-core/app/stats"
 	xrayCore "github.com/xtls/xray-core/core"
 	featurebandwidth "github.com/xtls/xray-core/features/bandwidth"
 	xraystats "github.com/xtls/xray-core/features/stats"
+	hyaccount "github.com/xtls/xray-core/proxy/hysteria/account"
 	ss2022 "github.com/xtls/xray-core/proxy/shadowsocks_2022"
 	"golang.org/x/time/rate"
 )
@@ -303,5 +305,27 @@ func TestToMemoryUserSS2022KeyMatchesConfig(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatalf("runtime key %x does not match config key %x", got, want)
+	}
+}
+
+func TestToMemoryUserHysteriaMatchesConfig(t *testing.T) {
+	// AddUsers used to skip hysteria users ("does not support MemoryUser"),
+	// so anyone added or reset after the kernel started could not log in.
+	nc := &model.NodeSpec{Protocol: "hysteria", Version: 2}
+	u := model.UserSpec{ID: 7, UUID: "35b2af08-9507-4ebd-99fc-e4172286c88e"}
+
+	cfg := buildHysteria(M{}, nc, []model.UserSpec{u}, kernel.TLSCert{})
+	auth := cfg["settings"].(M)["clients"].([]M)[0]["auth"].(string)
+
+	mu, err := toMemoryUser("hysteria", nc, u)
+	if err != nil {
+		t.Fatalf("toMemoryUser: %v", err)
+	}
+	v := hyaccount.NewValidator()
+	if err := v.Add(mu); err != nil {
+		t.Fatalf("validator.Add: %v", err)
+	}
+	if got := v.Get(auth); got == nil || got.Email != userEmail(u.ID) {
+		t.Fatalf("validator.Get(%q) = %v, want user %s", auth, got, userEmail(u.ID))
 	}
 }

@@ -1,6 +1,7 @@
 package xray
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
@@ -10,6 +11,7 @@ import (
 	"github.com/cedar2025/xboard-node/internal/kernel"
 	"github.com/cedar2025/xboard-node/internal/model"
 	"github.com/cedar2025/xboard-node/internal/panel"
+	"github.com/xtls/xray-core/infra/conf/serial"
 )
 
 var testKernelCfg = config.KernelConfig{
@@ -568,6 +570,55 @@ func TestExtractECHServerKeys(t *testing.T) {
 			got := extractECHServerKeys(tt.tls)
 			if got != tt.expect {
 				t.Errorf("got %q, want %q", got, tt.expect)
+			}
+		})
+	}
+}
+
+func TestBuildConfig_HysteriaLoadsInXray(t *testing.T) {
+	// Xray refuses the whole config when the hysteria inbound has a field it
+	// does not accept, so run the generated JSON through its own loader.
+	cases := []struct {
+		name     string
+		nc       panel.NodeConfig
+		wantObfs string
+	}{
+		{
+			name: "plain",
+			nc:   panel.NodeConfig{Protocol: "hysteria", Version: 2, ServerPort: 443, UpMbps: 100, DownMbps: 500},
+		},
+		{
+			name:     "salamander",
+			nc:       panel.NodeConfig{Protocol: "hysteria", Version: 2, ServerPort: 443, Obfs: "salamander", ObfsPassword: "obfs-password"},
+			wantObfs: "obfs-password",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := buildConfig(testKernelCfg, testNodeSpec(&tc.nc), testUsers, kernel.TLSCert{CertPEM: []byte("CERT"), KeyPEM: []byte("KEY")})
+			data, err := json.Marshal(cfg)
+			if err != nil {
+				t.Fatalf("marshal failed: %v", err)
+			}
+			if _, err := serial.LoadJSONConfig(bytes.NewReader(data)); err != nil {
+				t.Fatalf("xray rejected config: %v", err)
+			}
+
+			ss := cfg["inbounds"].([]M)[0]["streamSettings"].(M)
+			fm, _ := ss["finalMask"].(M)
+			udp, _ := fm["udp"].([]M)
+			if tc.wantObfs == "" {
+				if len(udp) != 0 {
+					t.Fatalf("unexpected udp masks: %v", udp)
+				}
+				return
+			}
+			if len(udp) != 1 || udp[0]["type"] != "salamander" {
+				t.Fatalf("udp masks = %v, want one salamander mask", udp)
+			}
+			if got := udp[0]["settings"].(M)["password"]; got != tc.wantObfs {
+				t.Fatalf("salamander password = %v, want %q", got, tc.wantObfs)
 			}
 		})
 	}
