@@ -3,7 +3,6 @@ package singbox
 import (
 	"encoding/base64"
 	"fmt"
-	"net"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,11 +19,17 @@ type M = map[string]interface{}
 
 func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.UserSpec, tc kernel.TLSCert) M {
 	var outbounds []M
+	var endpoints []M
 	tags := make(map[string]bool)
 
-	// Panel-defined custom outbounds (structured, converted to sing-box native)
+	// Panel-defined custom outbounds (structured, converted to sing-box native).
+	// WireGuard becomes an endpoint, see wireguardEndpoint.
 	for _, co := range nc.CustomOutbounds {
-		outbounds = append(outbounds, outboundConfigToSingbox(co))
+		if strings.EqualFold(co.Protocol, "wireguard") {
+			endpoints = append(endpoints, wireguardEndpoint(co.Tag, co.Settings, co.ProxyTag))
+		} else {
+			outbounds = append(outbounds, outboundConfigToSingbox(co))
+		}
 		tags[strings.ToLower(co.Tag)] = true
 	}
 
@@ -33,6 +38,16 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 		tag, _ := co["tag"].(string)
 		if tag != "" {
 			tags[strings.ToLower(tag)] = true
+		}
+		if typ, _ := co["type"].(string); strings.EqualFold(typ, "wireguard") {
+			settings := make(map[string]any, len(co))
+			for k, v := range co {
+				if k != "type" && k != "tag" {
+					settings[k] = v
+				}
+			}
+			endpoints = append(endpoints, wireguardEndpoint(tag, settings, ""))
+			continue
 		}
 		outbounds = append(outbounds, M(co))
 	}
@@ -52,6 +67,9 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 		},
 		"dns":       defaultDNS(),
 		"outbounds": outbounds,
+	}
+	if len(endpoints) > 0 {
+		cfg["endpoints"] = endpoints
 	}
 
 	inbound := buildInbound(nc, users, tc)
@@ -102,59 +120,20 @@ func defaultDNS() M {
 // outboundConfigToSingbox converts a structured OutboundConfig (from the panel)
 // into a sing-box outbound object. sing-box uses a flat layout where all
 // protocol-specific fields sit at the top level alongside "type" and "tag".
+// WireGuard is not an outbound in sing-box; buildConfig sends it to
+// wireguardEndpoint instead.
 func outboundConfigToSingbox(oc model.OutboundConfig) M {
 	m := M{
 		"type": oc.Protocol,
 		"tag":  oc.Tag,
 	}
-
-	// Transform common protocol keys to sing-box native format
-	// WireGuard: secret_key -> private_key; peers: endpoint -> address+port
-	if oc.Protocol == "wireguard" {
-		if sk, ok := oc.Settings["secret_key"]; ok {
-			m["private_key"] = sk
-		}
-		if peers, ok := oc.Settings["peers"].([]any); ok {
-			var wgPeers []M
-			for _, p := range peers {
-				if peerMap, ok := p.(map[string]any); ok {
-					newPeer := M{}
-					for k, v := range peerMap {
-						if k == "endpoint" {
-							if ep, ok := v.(string); ok {
-								host, portStr, err := net.SplitHostPort(ep)
-								if err == nil {
-									newPeer["address"] = host
-									port, _ := strconv.Atoi(portStr)
-									newPeer["port"] = port
-								} else {
-									newPeer["address"] = ep
-								}
-							}
-						} else {
-							newPeer[k] = v
-						}
-					}
-					wgPeers = append(wgPeers, newPeer)
-				}
-			}
-			m["peers"] = wgPeers
-		}
-
-		// Copy any other top-level settings not handled above
-		for k, v := range oc.Settings {
-			if k != "secret_key" && k != "peers" {
-				m[k] = v
-			}
-		}
-	} else {
-		for k, v := range oc.Settings {
-			m[k] = v
-		}
+	for k, v := range oc.Settings {
+		m[k] = v
 	}
-
+	// sing-box chains outbounds through the dial field "detour"; it rejects
+	// unknown fields such as "proxy_tag".
 	if oc.ProxyTag != "" {
-		m["proxy_tag"] = oc.ProxyTag
+		m["detour"] = oc.ProxyTag
 	}
 	return m
 }
