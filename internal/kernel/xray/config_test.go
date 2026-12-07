@@ -607,6 +607,14 @@ func TestBuildConfig_HysteriaLoadsInXray(t *testing.T) {
 
 			ss := cfg["inbounds"].([]M)[0]["streamSettings"].(M)
 			fm, _ := ss["finalMask"].(M)
+			if tc.nc.UpMbps > 0 {
+				// Panel bandwidth is the client's: the server sends at the
+				// client's download and receives at the client's upload.
+				qp := fm["quicParams"].(M)
+				if qp["brutalUp"] != "500 mbps" || qp["brutalDown"] != "100 mbps" {
+					t.Fatalf("quicParams = %v, want brutalUp 500 mbps, brutalDown 100 mbps", qp)
+				}
+			}
 			udp, _ := fm["udp"].([]M)
 			if tc.wantObfs == "" {
 				if len(udp) != 0 {

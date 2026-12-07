@@ -688,8 +688,10 @@ func buildHysteria(base M, nc *model.NodeSpec, users []model.UserSpec, tc kernel
 			})
 		}
 		base["users"] = userList
-		base["up_mbps"] = nc.UpMbps
-		base["down_mbps"] = nc.DownMbps
+		// UpMbps/DownMbps are the client's upload/download; the inbound's
+		// up_mbps is what the server sends, i.e. the client's download.
+		base["up_mbps"] = nc.DownMbps
+		base["down_mbps"] = nc.UpMbps
 
 		if nc.Obfs != "" {
 			base["obfs"] = nc.Obfs

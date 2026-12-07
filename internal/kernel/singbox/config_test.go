@@ -369,8 +369,9 @@ func TestBuildInbound_Hysteria1(t *testing.T) {
 	}
 	inbound := buildInbound(testNodeSpec(nc), testUsers, kernel.TLSCert{CertPEM: []byte("CERT"), KeyPEM: []byte("KEY")})
 	assertMapValue(t, inbound, "type", "hysteria")
-	assertMapValue(t, inbound, "up_mbps", 100)
-	assertMapValue(t, inbound, "down_mbps", 200)
+	// Panel bandwidth is the client's; the server sends at the client's download.
+	assertMapValue(t, inbound, "up_mbps", 200)
+	assertMapValue(t, inbound, "down_mbps", 100)
 
 	users := inbound["users"].([]M)
 	assertMapValue(t, users[0], "auth_str", "aaaaaaaa-1111-2222-3333-444444444444")

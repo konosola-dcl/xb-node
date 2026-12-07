@@ -432,14 +432,17 @@ func buildHysteria(base M, nc *model.NodeSpec, users []model.UserSpec, tc kernel
 		},
 	}
 
+	// UpMbps/DownMbps are the client's upload/download (that is how the panel
+	// hands them to clients), so the server sends at DownMbps (brutalUp) and
+	// advertises UpMbps as its receive rate (brutalDown).
 	finalMask := M{}
 	if nc.UpMbps > 0 || nc.DownMbps > 0 {
 		quicParams := M{}
-		if nc.UpMbps > 0 {
-			quicParams["brutalUp"] = fmt.Sprintf("%d mbps", nc.UpMbps)
-		}
 		if nc.DownMbps > 0 {
-			quicParams["brutalDown"] = fmt.Sprintf("%d mbps", nc.DownMbps)
+			quicParams["brutalUp"] = fmt.Sprintf("%d mbps", nc.DownMbps)
+		}
+		if nc.UpMbps > 0 {
+			quicParams["brutalDown"] = fmt.Sprintf("%d mbps", nc.UpMbps)
 		}
 		finalMask["quicParams"] = quicParams
 	}

@@ -32,7 +32,10 @@ type NodeSpec struct {
 	Host       string
 	ServerName string
 
-	Version      int
+	Version int
+	// Hysteria bandwidth from the client's point of view, as the panel puts
+	// it in subscriptions: UpMbps is the client's upload, DownMbps its
+	// download. Kernels swap them for the server side.
 	UpMbps       int
 	DownMbps     int
 	Obfs         string
