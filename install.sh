@@ -379,10 +379,23 @@ run_with_retry() {
     return 1
 }
 
+# The installer only needs curl and a CA bundle for its HTTPS downloads.
+dependencies_present() {
+    command -v curl >/dev/null 2>&1 || return 1
+    [ -s /etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/pki/tls/certs/ca-bundle.crt ]
+}
+
 install_dependencies() {
+    # Skip the package manager when nothing is missing: one broken third-party
+    # repository makes apt-get update fail and used to abort the whole upgrade.
+    if dependencies_present; then
+        return 0
+    fi
     case "$OS" in
         ubuntu|debian)
-            DEBIAN_FRONTEND=noninteractive run_with_retry 10 3 apt-get update -qq
+            if ! DEBIAN_FRONTEND=noninteractive run_with_retry 3 3 apt-get update -qq; then
+                log_warn "apt-get update failed (a broken repository?); installing with the current package lists"
+            fi
             DEBIAN_FRONTEND=noninteractive run_with_retry 10 3 apt-get install -y -qq curl wget ca-certificates >/dev/null 2>&1
             ;;
         centos|rhel|rocky|almalinux|fedora)
@@ -473,14 +486,8 @@ select_binary_source() {
         echo "$BINARY_SOURCE"
         return
     fi
-    if [ -f "./xboard-node" ]; then
-        echo "./xboard-node"
-        return
-    fi
-    if [ -f "./xboard-node-linux-${ARCH}" ]; then
-        echo "./xboard-node-linux-${ARCH}"
-        return
-    fi
+    # Only --binary selects a local file. Picking up ./xboard-node* from the
+    # working directory installed stale leftovers instead of the release.
     echo ""
 }
 
@@ -524,10 +531,6 @@ stage_xbctl() {
             exit 1
         fi
         local_src="$CLI_BINARY_SOURCE"
-    elif [ -f "./xbctl" ]; then
-        local_src="./xbctl"
-    elif [ -f "./xbctl-linux-${ARCH}" ]; then
-        local_src="./xbctl-linux-${ARCH}"
     fi
     if [ -n "$local_src" ]; then
         log_step "Using local xbctl binary: ${local_src}"
