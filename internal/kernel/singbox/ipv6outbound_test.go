@@ -11,11 +11,6 @@ import (
 	"github.com/cedar2025/xboard-node/internal/panel"
 )
 
-func ipv4OnlyKernelConfig() config.KernelConfig {
-	on := true
-	return config.KernelConfig{LogLevel: "info", IPv4Only: &on}
-}
-
 func routeRules(t *testing.T, cfg M) []M {
 	t.Helper()
 	route, ok := cfg["route"].(M)
@@ -29,7 +24,7 @@ func routeRules(t *testing.T, cfg M) []M {
 	return rules
 }
 
-func TestBuildConfig_IPv4Only(t *testing.T) {
+func TestBuildConfig_IPv4OnlyByDefault(t *testing.T) {
 	nc := &panel.NodeConfig{
 		Protocol:   "shadowsocks",
 		ServerPort: 111,
@@ -38,7 +33,7 @@ func TestBuildConfig_IPv4Only(t *testing.T) {
 			{ID: 1, Match: []string{"example.com"}, Action: "block"},
 		},
 	}
-	cfg := buildConfig(ipv4OnlyKernelConfig(), testNodeSpec(nc), testUsers, kernel.TLSCert{})
+	cfg := buildConfig(config.KernelConfig{LogLevel: "info"}, testNodeSpec(nc), testUsers, kernel.TLSCert{})
 
 	assertMapValue(t, cfg["dns"].(M), "strategy", "ipv4_only")
 	// Appended after the panel routes, so any route that sends IPv6 elsewhere wins.
@@ -56,10 +51,8 @@ func TestBuildConfig_IPv4OnlyAppliesToCustomDNS(t *testing.T) {
 	if err := os.WriteFile(path, []byte(custom), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kcfg := ipv4OnlyKernelConfig()
-	kcfg.CustomConfig = path
 	nc := &panel.NodeConfig{Protocol: "shadowsocks", ServerPort: 111, Cipher: "aes-128-gcm"}
-	cfg := buildConfig(kcfg, testNodeSpec(nc), testUsers, kernel.TLSCert{})
+	cfg := buildConfig(config.KernelConfig{LogLevel: "info", CustomConfig: path}, testNodeSpec(nc), testUsers, kernel.TLSCert{})
 
 	dns := cfg["dns"].(M)
 	assertMapValue(t, dns, "strategy", "ipv4_only")
@@ -69,16 +62,18 @@ func TestBuildConfig_IPv4OnlyAppliesToCustomDNS(t *testing.T) {
 	assertSingboxAccepts(t, cfg)
 }
 
-func TestBuildConfig_IPv4OnlyOffByDefault(t *testing.T) {
+func TestBuildConfig_IPv6OutboundEnabled(t *testing.T) {
+	on := true
 	nc := &panel.NodeConfig{Protocol: "shadowsocks", ServerPort: 111, Cipher: "aes-128-gcm"}
-	cfg := buildConfig(config.KernelConfig{LogLevel: "info"}, testNodeSpec(nc), testUsers, kernel.TLSCert{})
+	cfg := buildConfig(config.KernelConfig{LogLevel: "info", IPv6Outbound: &on}, testNodeSpec(nc), testUsers, kernel.TLSCert{})
 
 	if strategy, ok := cfg["dns"].(M)["strategy"]; ok {
-		t.Errorf("dns.strategy must be unset by default, got %v", strategy)
+		t.Errorf("dns.strategy must be unset when ipv6_outbound is on, got %v", strategy)
 	}
 	for _, rule := range routeRules(t, cfg) {
 		if reflect.DeepEqual(rule["ip_cidr"], []string{"::/0"}) {
-			t.Errorf("IPv6 must not be blocked by default: %#v", rule)
+			t.Errorf("IPv6 must not be blocked when ipv6_outbound is on: %#v", rule)
 		}
 	}
+	assertSingboxAccepts(t, cfg)
 }

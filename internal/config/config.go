@@ -138,12 +138,12 @@ type KernelConfig struct {
 	// geo database files live somewhere other than config_dir.
 	GeoDataDir string `yaml:"geo_data_dir"`
 
-	// IPv4Only keeps outbound traffic off IPv6: domain targets resolve to
-	// IPv4 only, and IPv6 destinations that no route sends elsewhere are
-	// rejected. Listeners are unaffected. A pointer so an instance can
-	// override the top-level value in either direction; nil inherits it, and
-	// unset everywhere means off.
-	IPv4Only *bool `yaml:"ipv4_only,omitempty"`
+	// IPv6Outbound lets outbound traffic use IPv6. Off by default: domain
+	// targets resolve to IPv4 only, and IPv6 destinations that no route sends
+	// elsewhere are rejected. Listeners are unaffected. A pointer so an
+	// instance can override the top-level value in either direction; nil
+	// inherits it, and unset everywhere means off.
+	IPv6Outbound *bool `yaml:"ipv6_outbound,omitempty"`
 
 	// CustomOutbound adds outbound entries to the generated kernel config.
 	// Each item is a raw kernel-native outbound object (sing-box or xray format).
@@ -160,8 +160,9 @@ type KernelConfig struct {
 	CustomConfig string `yaml:"custom_config"`
 }
 
-// IPv4OnlyEnabled reports whether kernel.ipv4_only is explicitly set to true.
-func (k KernelConfig) IPv4OnlyEnabled() bool { return k.IPv4Only != nil && *k.IPv4Only }
+// IPv6OutboundEnabled reports whether kernel.ipv6_outbound is explicitly set
+// to true. Otherwise the kernels keep outbound traffic on IPv4.
+func (k KernelConfig) IPv6OutboundEnabled() bool { return k.IPv6Outbound != nil && *k.IPv6Outbound }
 
 type CertConfig struct {
 	AutoTLS  bool   `yaml:"auto_tls"`
@@ -535,8 +536,8 @@ func (c *Config) inheritFrom(parent *Config) {
 	if len(c.Kernel.CustomRoute) == 0 {
 		c.Kernel.CustomRoute = parent.Kernel.CustomRoute
 	}
-	if c.Kernel.IPv4Only == nil {
-		c.Kernel.IPv4Only = parent.Kernel.IPv4Only
+	if c.Kernel.IPv6Outbound == nil {
+		c.Kernel.IPv6Outbound = parent.Kernel.IPv6Outbound
 	}
 	// Cert (NOT cert_dir — derived from config_dir later)
 	if c.Cert.CertMode == "" {

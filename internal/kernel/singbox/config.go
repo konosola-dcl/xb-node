@@ -93,19 +93,19 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 	}
 
 	mergeCustomSingbox(cfg, kcfg)
-	if kcfg.IPv4OnlyEnabled() {
+	if !kcfg.IPv6OutboundEnabled() {
 		applyIPv4Only(cfg)
 	}
 	return cfg
 }
 
-// applyIPv4Only keeps outbound traffic on IPv4 (kernel.ipv4_only). dns.strategy
-// is the default for every lookup without its own strategy, including the one
-// the direct outbound makes for a domain target, so domains resolve to A
-// records only. IPv6 destinations are blocked by a rule appended last, so
-// routes that send them to another outbound (WARP, for example) still win.
-// It runs after mergeCustomSingbox, so a custom dns section gets the strategy
-// too.
+// applyIPv4Only keeps outbound traffic on IPv4, the default unless
+// kernel.ipv6_outbound is true. dns.strategy is the default for every lookup
+// without its own strategy, including the one the direct outbound makes for a
+// domain target, so domains resolve to A records only. IPv6 destinations are
+// blocked by a rule appended last, so routes that send them to another
+// outbound (WARP, for example) still win. It runs after mergeCustomSingbox,
+// so a custom dns section gets the strategy too.
 func applyIPv4Only(cfg M) {
 	dns, ok := cfg["dns"].(M)
 	if !ok {

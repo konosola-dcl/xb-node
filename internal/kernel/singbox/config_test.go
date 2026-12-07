@@ -623,7 +623,8 @@ func TestBuildConfig_CustomDNSReplacesDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal dns: %v", err)
 	}
-	want := `{"servers":[{"server":"1.1.1.1","tag":"custom","type":"udp"}]}`
+	// strategy comes from the IPv4-only default (kernel.ipv6_outbound unset).
+	want := `{"servers":[{"server":"1.1.1.1","tag":"custom","type":"udp"}],"strategy":"ipv4_only"}`
 	if string(data) != want {
 		t.Errorf("dns: got %s, want %s", data, want)
 	}

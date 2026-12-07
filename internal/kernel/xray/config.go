@@ -37,13 +37,20 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 
 	// Add default outbounds only if not already defined (Issue #1: Panel priority)
 	if !tags["direct"] {
-		direct := M{"protocol": "freedom", "tag": "direct"}
-		if kcfg.IPv4OnlyEnabled() {
-			// The dialer resolves domain targets with sockopt.domainStrategy
-			// (freedom's own domainStrategy setting is no longer read).
-			// ForceIPv4 fails instead of falling back to the system resolver,
-			// which could pick an IPv6 address.
-			direct["streamSettings"] = M{"sockopt": M{"domainStrategy": "ForceIPv4"}}
+		// The dialer resolves domain targets with sockopt.domainStrategy
+		// (freedom's own domainStrategy setting is no longer read). A Force*
+		// strategy resolves through Xray's DNS (see defaultDNS) and fails
+		// instead of falling back to the host resolver. IPv4 only by default;
+		// with kernel.ipv6_outbound IPv6 is preferred and IPv4 is the
+		// fallback, which is what the host resolver usually did.
+		strategy := "ForceIPv4"
+		if kcfg.IPv6OutboundEnabled() {
+			strategy = "ForceIPv6v4"
+		}
+		direct := M{
+			"protocol":       "freedom",
+			"tag":            "direct",
+			"streamSettings": M{"sockopt": M{"domainStrategy": strategy}},
 		}
 		outbounds = append([]M{direct}, outbounds...)
 	}
@@ -73,6 +80,7 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 				"statsOutboundDownlink": true,
 			},
 		},
+		"dns":       defaultDNS(),
 		"outbounds": outbounds,
 	}
 
@@ -89,16 +97,24 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 	cfg["routing"] = buildRouting(nc.Routes, nc.CustomRouteRules, mergeRouteList(nc.CustomRoutes, kcfg.CustomRoute))
 
 	mergeCustomXray(cfg, kcfg)
-	if kcfg.IPv4OnlyEnabled() {
+	if !kcfg.IPv6OutboundEnabled() {
 		blockIPv6Destinations(cfg)
 	}
 	return cfg
 }
 
-// blockIPv6Destinations rejects IPv6 destinations for kernel.ipv4_only. The
-// rule goes last, so routes that send IPv6 to another outbound (WARP, for
-// example) still win; domain targets are kept on IPv4 by the direct
-// outbound's ForceIPv4 instead.
+// defaultDNS is what Xray resolves with unless kernel.custom_config supplies
+// its own dns section. Without one Xray uses the host resolver, which can
+// refuse or time out (see the sing-box defaultDNS). Servers are tried in
+// order, so 1.1.1.1 answers when 8.8.8.8 fails.
+func defaultDNS() M {
+	return M{"servers": []string{"8.8.8.8", "1.1.1.1"}}
+}
+
+// blockIPv6Destinations rejects IPv6 destinations unless kernel.ipv6_outbound
+// is true. The rule goes last, so routes that send IPv6 to another outbound
+// (WARP, for example) still win; domain targets are kept on IPv4 by the
+// direct outbound's ForceIPv4 instead.
 func blockIPv6Destinations(cfg M) {
 	routing, ok := cfg["routing"].(M)
 	if !ok {
