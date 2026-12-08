@@ -169,8 +169,13 @@ func newService(cfg *config.Config, cp controlplane.ControlPlane) *Service {
 }
 
 func (s *Service) Run(ctx context.Context) error {
-	// Start cert manager (handles auto-TLS or manual cert verification)
-	if err := s.cert.Start(ctx); err != nil {
+	// Start cert manager (handles auto-TLS or manual cert verification).
+	// Failures are retried here with backoff instead of stopping the node.
+	err := startWithRetry(ctx, s.cert.Start, certRetryDelays, func(attempt int, wait time.Duration, err error) {
+		nlog.Core().Error("certificate not ready, retrying",
+			"node_id", s.cfg.Panel.NodeID, "attempt", attempt, "retry_in", wait.String(), "error", err)
+	})
+	if err != nil {
 		return fmt.Errorf("cert manager: %w", err)
 	}
 	defer s.cert.Stop()

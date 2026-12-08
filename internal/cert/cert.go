@@ -59,6 +59,7 @@ type Manager struct {
 	acmeStarted     bool
 	acmeFingerprint string
 	acmeCancel      context.CancelFunc
+	acmeCache       *certmagic.Cache
 }
 
 // certMaterial is an immutable snapshot of PEM-encoded cert + key.
@@ -168,6 +169,10 @@ func (m *Manager) tearDownACME() {
 	if m.acmeCancel != nil {
 		m.acmeCancel()
 		m.acmeCancel = nil
+	}
+	if m.acmeCache != nil {
+		m.acmeCache.Stop()
+		m.acmeCache = nil
 	}
 	m.magic = nil
 	m.acmeStarted = false
@@ -464,24 +469,29 @@ func (m *Manager) startACME(ctx context.Context, dnsSolver *certmagic.DNS01Solve
 
 	// Derived ctx so Reconfigure can cancel ACME background goroutines.
 	acmeCtx, acmeCancel := context.WithCancel(ctx)
+	// The cache runs its own maintenance goroutine that the ctx does not
+	// stop; release it on failure, or every retry would leak one.
+	fail := func(err error) error {
+		acmeCancel()
+		cache.Stop()
+		return err
+	}
 
 	if err := magic.ObtainCertSync(acmeCtx, m.cfg.Domain); err != nil {
-		acmeCancel()
-		return fmt.Errorf("obtain certificate: %w", err)
+		return fail(fmt.Errorf("obtain certificate: %w", err))
 	}
 
 	issuerKey := magic.Issuers[0].IssuerKey()
 	if err := m.loadPEMFromStorage(acmeCtx, storage, issuerKey, m.cfg.Domain); err != nil {
-		acmeCancel()
-		return fmt.Errorf("load cert from storage: %w", err)
+		return fail(fmt.Errorf("load cert from storage: %w", err))
 	}
 
 	if err := magic.ManageAsync(acmeCtx, []string{m.cfg.Domain}); err != nil {
-		acmeCancel()
-		return fmt.Errorf("start cert manager: %w", err)
+		return fail(fmt.Errorf("start cert manager: %w", err))
 	}
 
 	m.acmeCancel = acmeCancel
+	m.acmeCache = cache
 	m.acmeFingerprint = acmeFingerprint(m.cfg)
 	m.acmeStarted = true
 	return nil

@@ -78,6 +78,7 @@ Legacy single-panel config is fully compatible. Appending bindings auto-migrates
 - **The kernel starts when users arrive.** The kernel stops when a node has no users, for example a new node or after its last user expired. It used to drop the next users until a restart. It now starts with them.
 - **sing-box `AddUsers` replaces a user whose UUID changed** instead of skipping them as a duplicate.
 - **Outbound traffic stays on IPv4 by default.** Domains resolve to IPv4 only and IPv6 destinations are rejected unless a route sends them to another outbound. Set `kernel.ipv6_outbound: true` to allow IPv6 again; an IPv6-only server needs it. See `config.yml.example`.
+- **A certificate that cannot be obtained no longer stops the node.** The node retries after 1, 5, 15 and 30 minutes, then hourly. It used to exit, so systemd restarted it every few seconds, each restart placed a new ACME order, and the other nodes in the process went down with it.
 - **xray resolves with 8.8.8.8, then 1.1.1.1** instead of the host resolver, which can refuse or time out. sing-box keeps its single 8.8.8.8. A `dns` section in `kernel.custom_config` replaces either default.
 
 ## Releasing
