@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -593,6 +594,71 @@ func TestKernelConfigIPv6OutboundEnabled(t *testing.T) {
 		if got := (KernelConfig{IPv6Outbound: tc.in}).IPv6OutboundEnabled(); got != tc.want {
 			t.Errorf("%s: IPv6OutboundEnabled() = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestKernelConfigRealityFallbackBytesPerSec(t *testing.T) {
+	f := func(v float64) *float64 { return &v }
+	cases := []struct {
+		name string
+		in   *float64
+		want uint64
+	}{
+		{"unset defaults to 1 Mbps", nil, 125000},
+		{"0 turns the limit off", f(0), 0},
+		{"2 Mbps", f(2), 250000},
+		{"0.5 Mbps", f(0.5), 62500},
+		{"tiny value stays limited", f(1e-9), 1},
+	}
+	for _, tc := range cases {
+		if got := (KernelConfig{RealityFallbackMbps: tc.in}).RealityFallbackBytesPerSec(); got != tc.want {
+			t.Errorf("%s: RealityFallbackBytesPerSec() = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestLoadRoot_KernelRealityFallbackInheritance(t *testing.T) {
+	path := writeTemp(t, `
+kernel:
+  reality_fallback_mbps: 2
+instances:
+  - panel:
+      url: "https://panel.example.com"
+      token: "tok-a"
+      node_id: 1
+  - panel:
+      url: "https://panel.example.com"
+      token: "tok-b"
+      node_id: 2
+    kernel:
+      reality_fallback_mbps: 0
+`)
+	root, err := LoadRoot(path)
+	if err != nil {
+		t.Fatalf("LoadRoot: %v", err)
+	}
+	if len(root.Instances) != 2 {
+		t.Fatalf("instances: got %d, want 2", len(root.Instances))
+	}
+	if got := root.Instances[0].Kernel.RealityFallbackBytesPerSec(); got != 250000 {
+		t.Errorf("inst0 should inherit top-level reality_fallback_mbps: 2, got %d B/s", got)
+	}
+	if got := root.Instances[1].Kernel.RealityFallbackBytesPerSec(); got != 0 {
+		t.Errorf("inst1 reality_fallback_mbps: 0 should turn the limit off, got %d B/s", got)
+	}
+}
+
+func TestLoad_NegativeRealityFallbackMbps(t *testing.T) {
+	_, err := Load(writeTemp(t, `
+panel:
+  url: "https://panel.example.com"
+  token: "secret-token"
+  node_id: 5
+kernel:
+  reality_fallback_mbps: -1
+`))
+	if err == nil || !strings.Contains(err.Error(), "reality_fallback_mbps") {
+		t.Errorf("negative reality_fallback_mbps: got %v, want a validation error", err)
 	}
 }
 

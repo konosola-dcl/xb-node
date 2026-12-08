@@ -74,6 +74,7 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 
 	inbound := buildInbound(nc, users, tc)
 	if inbound != nil {
+		limitRealityFallback(inbound, kcfg.RealityFallbackBytesPerSec())
 		cfg["inbounds"] = []M{inbound}
 	}
 
@@ -987,6 +988,31 @@ func buildRealityConfig(nc *model.NodeSpec) M {
 
 	tls["reality"] = reality
 	return tls
+}
+
+// limitRealityFallback caps how fast a Reality inbound relays connections that
+// fail Reality authentication to its handshake server
+// (kernel.reality_fallback_mbps). Reality forwards those connections' raw
+// bytes, SNI included, so when the handshake server sits on a shared CDN such
+// as Cloudflare, anyone could send the node a ClientHello for their own site
+// on that CDN and use the node as a full-speed relay to it. The limit applies
+// per connection and per direction; authenticated clients never fall back, so
+// it does not slow them. Needs the konosola-dcl sing-box fork, which exposes
+// the limit that utls already implements.
+func limitRealityFallback(inbound M, bytesPerSec uint64) {
+	if bytesPerSec == 0 {
+		return
+	}
+	tls, ok := inbound["tls"].(M)
+	if !ok {
+		return
+	}
+	reality, ok := tls["reality"].(M)
+	if !ok {
+		return
+	}
+	reality["limit_fallback_upload"] = M{"bytes_per_sec": bytesPerSec}
+	reality["limit_fallback_download"] = M{"bytes_per_sec": bytesPerSec}
 }
 
 func applyMultiplex(base M, nc *model.NodeSpec) {

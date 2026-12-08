@@ -145,6 +145,15 @@ type KernelConfig struct {
 	// inherits it, and unset everywhere means off.
 	IPv6Outbound *bool `yaml:"ipv6_outbound,omitempty"`
 
+	// RealityFallbackMbps caps, in Mbps per connection and per direction, the
+	// traffic a Reality inbound relays to its target for connections that
+	// fail Reality authentication: probes, browsers, and anyone using the node
+	// to reach their own site on the target's CDN. Both kernels apply it.
+	// Unset means DefaultRealityFallbackMbps; 0 turns the limit off. A
+	// pointer so an instance can override the top-level value; nil inherits
+	// it.
+	RealityFallbackMbps *float64 `yaml:"reality_fallback_mbps,omitempty"`
+
 	// CustomOutbound adds outbound entries to the generated kernel config.
 	// Each item is a raw kernel-native outbound object (sing-box or xray format).
 	CustomOutbound []map[string]any `yaml:"custom_outbound"`
@@ -163,6 +172,24 @@ type KernelConfig struct {
 // IPv6OutboundEnabled reports whether kernel.ipv6_outbound is explicitly set
 // to true. Otherwise the kernels keep outbound traffic on IPv4.
 func (k KernelConfig) IPv6OutboundEnabled() bool { return k.IPv6Outbound != nil && *k.IPv6Outbound }
+
+// DefaultRealityFallbackMbps is the Reality fallback limit used when
+// kernel.reality_fallback_mbps is unset.
+const DefaultRealityFallbackMbps = 1.0
+
+// RealityFallbackBytesPerSec returns kernel.reality_fallback_mbps in bytes per
+// second, or 0 when the limit is off.
+func (k KernelConfig) RealityFallbackBytesPerSec() uint64 {
+	mbps := DefaultRealityFallbackMbps
+	if k.RealityFallbackMbps != nil {
+		mbps = *k.RealityFallbackMbps
+	}
+	if mbps <= 0 {
+		return 0
+	}
+	// Round tiny values up to 1 B/s: 0 would turn the limit off.
+	return max(uint64(mbps*1_000_000/8), 1)
+}
 
 type CertConfig struct {
 	AutoTLS  bool   `yaml:"auto_tls"`
@@ -539,6 +566,9 @@ func (c *Config) inheritFrom(parent *Config) {
 	if c.Kernel.IPv6Outbound == nil {
 		c.Kernel.IPv6Outbound = parent.Kernel.IPv6Outbound
 	}
+	if c.Kernel.RealityFallbackMbps == nil {
+		c.Kernel.RealityFallbackMbps = parent.Kernel.RealityFallbackMbps
+	}
 	// Cert (NOT cert_dir — derived from config_dir later)
 	if c.Cert.CertMode == "" {
 		c.Cert.CertMode = parent.Cert.CertMode
@@ -749,6 +779,9 @@ func (c *Config) validate() error {
 	case "singbox", "xray":
 	default:
 		return fmt.Errorf("kernel.type must be 'singbox' or 'xray', got '%s'", c.Kernel.Type)
+	}
+	if v := c.Kernel.RealityFallbackMbps; v != nil && *v < 0 {
+		return fmt.Errorf("kernel.reality_fallback_mbps must not be negative (0 turns the limit off)")
 	}
 	if c.Cert.AutoTLS && c.Cert.Domain == "" {
 		return fmt.Errorf("cert.domain is required when cert.auto_tls is enabled")

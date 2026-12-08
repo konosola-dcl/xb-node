@@ -45,3 +45,14 @@
 # value. An IPv6-only server needs it.
 # kernel:
 #   ipv6_outbound: true
+
+# ── Reality fallback limit ──
+# Connections that fail Reality authentication (probes, browsers, scanners)
+# are relayed to the Reality target untouched, SNI included. When the target
+# sits on a shared CDN such as Cloudflare, anyone could point a ClientHello for
+# their own site on that CDN at the node and use it as a free relay. Both
+# kernels cap that relayed traffic at kernel.reality_fallback_mbps per
+# connection and per direction: 1 Mbps when unset, 0 turns the limit off.
+# Authenticated clients are not affected.
+# kernel:
+#   reality_fallback_mbps: 1

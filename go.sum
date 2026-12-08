@@ -504,8 +504,8 @@ github.com/klauspost/cpuid/v2 v2.4.1 h1:I9KxadAkvo+QjtcEE2f2tyfEvmIla/T0m+14PrZN
 github.com/klauspost/cpuid/v2 v2.4.1/go.mod h1:19jmZ9mjzoF//ddRSUsv0zfBTJWh3QJh9FNxZTMrGxU=
 github.com/konosola-dcl/Xray-core v0.0.0-20261031072501-097493ded332 h1:A27hsghF/G7IpjHDs+syW8U8r6iKCeTCKnyHukUbjGs=
 github.com/konosola-dcl/Xray-core v0.0.0-20261031072501-097493ded332/go.mod h1:/8NtrjJd9VlBQ1kvABYz5lBZFzOjEyQMMNCZvDr5IzE=
-github.com/konosola-dcl/sing-box v0.0.0-20260308230031-39009ed56cfd h1:gg3UQK31fE/sGzuszBL+JvD4PtECere55U+aubzBJDU=
-github.com/konosola-dcl/sing-box v0.0.0-20260308230031-39009ed56cfd/go.mod h1:dDnXLvFmc22gaEflQuTiJRDSdP+jxgggKYmtve8sfMk=
+github.com/konosola-dcl/sing-box v0.0.0-20261208011331-374d6553ff77 h1:0doYHwdSZ5o/syk5KAFP6tgw6ij5g1BJegahBtYbgb4=
+github.com/konosola-dcl/sing-box v0.0.0-20261208011331-374d6553ff77/go.mod h1:dDnXLvFmc22gaEflQuTiJRDSdP+jxgggKYmtve8sfMk=
 github.com/konsorten/go-windows-terminal-sequences v1.0.1/go.mod h1:T0+1ngSBFLxvqU3pZ+m/2kptfBszLMUkC4ZK/EgS/cQ=
 github.com/konsorten/go-windows-terminal-sequences v1.0.2/go.mod h1:T0+1ngSBFLxvqU3pZ+m/2kptfBszLMUkC4ZK/EgS/cQ=
 github.com/konsorten/go-windows-terminal-sequences v1.0.3/go.mod h1:T0+1ngSBFLxvqU3pZ+m/2kptfBszLMUkC4ZK/EgS/cQ=

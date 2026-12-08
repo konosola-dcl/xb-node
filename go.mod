@@ -295,6 +295,6 @@ require (
 	zombiezen.com/go/capnproto2 v2.18.2+incompatible // indirect
 )
 
-replace github.com/sagernet/sing-box => github.com/konosola-dcl/sing-box v0.0.0-20260308230031-39009ed56cfd
+replace github.com/sagernet/sing-box => github.com/konosola-dcl/sing-box v0.0.0-20261208011331-374d6553ff77
 
 replace github.com/xtls/xray-core => github.com/konosola-dcl/Xray-core v0.0.0-20261031072501-097493ded332
