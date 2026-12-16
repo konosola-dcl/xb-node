@@ -5,6 +5,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/cedar2025/xboard-node/internal/config"
@@ -98,6 +99,7 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 	cfg["routing"] = buildRouting(nc.Routes, nc.CustomRouteRules, mergeRouteList(nc.CustomRoutes, kcfg.CustomRoute))
 
 	mergeCustomXray(cfg, kcfg)
+	enableSniffingForProtocolRules(cfg)
 	if !kcfg.IPv6OutboundEnabled() {
 		blockIPv6Destinations(cfg)
 	}
@@ -795,9 +797,21 @@ func compilePanelRouteRule(rule model.RouteRule) []M {
 		return nil
 	}
 	match := model.RouteMatch{}
+	var protocols []string
 	for _, item := range rule.Match {
 		item = strings.TrimSpace(item)
 		if item == "" {
+			continue
+		}
+		if name, ok := kernel.ParseProtocolMatch(item); ok {
+			if !xraySniffableProtocols[name] {
+				nlog.Core().Warn("xray: route matches a protocol xray cannot sniff, entry ignored",
+					"route_id", rule.ID, "entry", item)
+				continue
+			}
+			if !slices.Contains(protocols, name) {
+				protocols = append(protocols, name)
+			}
 			continue
 		}
 		if strings.HasPrefix(item, "geoip:") || strings.Contains(item, "/") {
@@ -818,7 +832,44 @@ func compilePanelRouteRule(rule model.RouteRule) []M {
 		action.Type = "route"
 		action.Target = rule.ActionValue
 	}
-	return compileCustomRouteRule(model.CustomRouteRule{Match: match, Action: action})
+	var compiled []M
+	if len(protocols) > 0 {
+		compiled = append(compiled, M{
+			"type":        "field",
+			"protocol":    protocols,
+			"outboundTag": xrayOutboundForAction(action),
+		})
+	}
+	return append(compiled, compileCustomRouteRule(model.CustomRouteRule{Match: match, Action: action})...)
+}
+
+// xraySniffableProtocols are the protocol names Xray's sniffers report, so
+// the only values a routing rule's "protocol" field can match. bittorrent
+// covers both the TCP handshake and uTP.
+var xraySniffableProtocols = map[string]bool{
+	"http":       true,
+	"tls":        true,
+	"quic":       true,
+	"bittorrent": true,
+}
+
+// enableSniffingForProtocolRules turns on sniffing on the inbound when a
+// routing rule matches on "protocol", which Xray fills in only for sniffed
+// connections. destOverride stays empty and routeOnly is set, so sniffing
+// only labels the connection: the destination and the domain the other rules
+// see are unchanged. Nodes without such a rule keep sniffing off.
+func enableSniffingForProtocolRules(cfg M) {
+	routing, _ := cfg["routing"].(M)
+	if routing == nil || !kernel.HasRuleKey(routing["rules"], "protocol") {
+		return
+	}
+	inbounds, _ := cfg["inbounds"].([]M)
+	for _, inbound := range inbounds {
+		inbound["sniffing"] = M{
+			"enabled":   true,
+			"routeOnly": true,
+		}
+	}
 }
 
 func compileCustomRouteRule(rule model.CustomRouteRule) []M {

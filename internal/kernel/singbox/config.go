@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -94,6 +95,7 @@ func buildConfig(kcfg config.KernelConfig, nc *model.NodeSpec, users []model.Use
 	}
 
 	mergeCustomSingbox(cfg, kcfg)
+	prependSniffForProtocolRules(cfg)
 	if !kcfg.IPv6OutboundEnabled() {
 		applyIPv4Only(cfg)
 	}
@@ -236,10 +238,21 @@ func compilePanelRouteRule(pr model.RouteRule) []M {
 		return nil
 	}
 
-	var domains, cidrs []string
+	var domains, cidrs, protocols []string
 	for _, item := range pr.Match {
 		item = strings.TrimSpace(item)
 		if item == "" {
+			continue
+		}
+		if name, ok := kernel.ParseProtocolMatch(item); ok {
+			if !singboxSniffableProtocols[name] {
+				nlog.Core().Warn("sing-box: route matches a protocol sing-box cannot sniff, entry ignored",
+					"route_id", pr.ID, "entry", item)
+				continue
+			}
+			if !slices.Contains(protocols, name) {
+				protocols = append(protocols, name)
+			}
 			continue
 		}
 		item = strings.TrimPrefix(item, "*.")
@@ -267,6 +280,12 @@ func compilePanelRouteRule(pr model.RouteRule) []M {
 	}
 
 	var compiled []M
+	if len(protocols) > 0 {
+		compiled = append(compiled, M{
+			"protocol": protocols,
+			"outbound": outbound,
+		})
+	}
 	if len(domains) > 0 {
 		compiled = append(compiled, M{
 			"domain_suffix": copyStrings(domains),
@@ -280,6 +299,56 @@ func compilePanelRouteRule(pr model.RouteRule) []M {
 		})
 	}
 	return compiled
+}
+
+// singboxSniffableProtocols are the sniffer names sing-box accepts in a sniff
+// action, which are also the protocol names it reports. sing-box refuses the
+// whole config on an unknown sniffer name, so only these are passed on.
+// bittorrent covers the TCP handshake, uTP and the UDP tracker protocol.
+var singboxSniffableProtocols = map[string]bool{
+	"http":       true,
+	"tls":        true,
+	"quic":       true,
+	"stun":       true,
+	"dns":        true,
+	"bittorrent": true,
+	"dtls":       true,
+	"ssh":        true,
+	"rdp":        true,
+	"ntp":        true,
+}
+
+// prependSniffForProtocolRules puts a sniff action first in the route when a
+// rule matches on "protocol", which sing-box fills in only for sniffed
+// connections. The action runs only the sniffers those rules need and does
+// not override the destination, so the other rules see what they saw before;
+// a later sniff rule with other sniffers (google-location.sh adds one for
+// 80/443) still runs on connections this one did not identify. Nodes without
+// such a rule keep sniffing off.
+func prependSniffForProtocolRules(cfg M) {
+	route, _ := cfg["route"].(M)
+	if route == nil {
+		return
+	}
+	var sniffers []string
+	kernel.EachRule(route["rules"], func(rule map[string]any) {
+		for _, name := range kernel.RuleStrings(rule["protocol"]) {
+			name = strings.ToLower(strings.TrimSpace(name))
+			if singboxSniffableProtocols[name] && !slices.Contains(sniffers, name) {
+				sniffers = append(sniffers, name)
+			}
+		}
+	})
+	if len(sniffers) == 0 {
+		return
+	}
+	sniff := M{"action": "sniff", "sniffer": sniffers}
+	switch rules := route["rules"].(type) {
+	case []M:
+		route["rules"] = append([]M{sniff}, rules...)
+	case []any:
+		route["rules"] = append([]any{sniff}, rules...)
+	}
 }
 
 func compileCustomRouteRule(rule model.CustomRouteRule) []M {
